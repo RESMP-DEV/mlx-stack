@@ -70,11 +70,21 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
                 "--frozen",
                 "ruff",
                 "check",
+                "mlx_gptq/flashnext_mtp.py",
+                "mlx_gptq/flashnext_mtp_model.py",
+                "mlx_gptq/flashnext_mtp_train.py",
                 "scripts",
                 "tools/mxfp4_kernel",
                 "tests/test_grid_and_packing.py",
+<<<<<<< HEAD
                 "runtime/dflash-mlx/dflash_mlx/server/serving_contracts.py",
                 "runtime/dflash-mlx/tests/test_serving_contracts.py",
+||||||| parent of d690b87 (feat: train Flash-Next MTP with MXFP4 QAT)
+=======
+                "tests/test_flashnext_mtp.py",
+                "tests/test_flashnext_mtp_train.py",
+                "tests/test_export_flashnext_mtp_checkpoint.py",
+>>>>>>> d690b87 (feat: train Flash-Next MTP with MXFP4 QAT)
             ],
             root,
         ),
