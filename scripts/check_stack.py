@@ -74,6 +74,7 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
                 "mlx_gptq/flashnext_mtp_eval.py",
                 "mlx_gptq/flashnext_mtp_model.py",
                 "mlx_gptq/flashnext_mtp_train.py",
+                "mlx_gptq/ggml_native.py",
                 "scripts",
                 "tools/mxfp4_kernel",
                 "tests/test_grid_and_packing.py",
@@ -83,6 +84,7 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
 ||||||| parent of d690b87 (feat: train Flash-Next MTP with MXFP4 QAT)
 =======
                 "tests/test_flashnext_mtp.py",
+                "tests/test_ggml_native.py",
                 "tests/test_flashnext_mtp_eval.py",
                 "tests/test_flashnext_mtp_mixing.py",
                 "tests/test_flashnext_mtp_train.py",
