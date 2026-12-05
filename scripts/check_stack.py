@@ -84,6 +84,11 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
             root,
         ),
         (
+            "no_temp0",
+            ["uv", "run", "--frozen", "python", "scripts/check_no_temp0.py"],
+            root,
+        ),
+        (
             "runtime_tests",
             [
                 "uv",
