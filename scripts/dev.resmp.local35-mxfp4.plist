@@ -7,6 +7,12 @@
     <key>ProgramArguments</key>
     <array>
         <string>/Users/kearm/mlx-lm/.venv/bin/python</string>
+        <string>/Users/kearm/mlx/.worktrees/mlx-gptq-mxfp/scripts/mlx_memory_guard.py</string>
+        <string>--exec</string>
+        <string>--model</string>
+        <string>/Users/kearm/models/Qwen4-35B-A3B-MLX-GPTQ-MXFP4</string>
+        <string>--</string>
+        <string>/Users/kearm/mlx-lm/.venv/bin/python</string>
         <string>-m</string>
         <string>mlx_lm.server</string>
         <string>--model</string>
@@ -31,7 +37,10 @@
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
     <key>StandardOutPath</key>
     <string>/Users/kearm/.local/state/local35-mxfp4/logs/server.log</string>
     <key>StandardErrorPath</key>

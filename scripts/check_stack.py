@@ -89,6 +89,11 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
             root,
         ),
         (
+            "memory_budget",
+            ["uv", "run", "--frozen", "python", "scripts/mlx_memory_guard.py", "--audit"],
+            root,
+        ),
+        (
             "runtime_tests",
             [
                 "uv",
