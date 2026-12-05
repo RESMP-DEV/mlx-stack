@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.resmp.local35-mxfp4</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/kearm/mlx-lm/.venv/bin/python</string>
+        <string>-m</string>
+        <string>mlx_lm.server</string>
+        <string>--model</string>
+        <string>/Users/kearm/models/Qwen4-35B-A3B-MLX-GPTQ-MXFP4</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
+        <string>--port</string>
+        <string>8082</string>
+        <string>--temp</string>
+        <string>0.7</string>
+        <string>--top-p</string>
+        <string>0.80</string>
+        <string>--top-k</string>
+        <string>20</string>
+        <string>--max-tokens</string>
+        <string>16384</string>
+        <string>--chat-template-args</string>
+        <string>{"enable_thinking":false}</string>
+        <string>--log-level</string>
+        <string>INFO</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/kearm/.local/state/local35-mxfp4/logs/server.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/kearm/.local/state/local35-mxfp4/logs/server.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/kearm/mlx-lm/.venv/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+</dict>
+</plist>
