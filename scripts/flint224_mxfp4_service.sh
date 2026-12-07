@@ -3,7 +3,7 @@ set -euo pipefail
 
 readonly REPO=/Users/kearm/mlx-stack
 readonly MLX_LM=/Users/kearm/mlx-lm
-readonly MODEL=/Users/kearm/models/RecursiveSI-Flint-40B-A2.5B-MLX-GPTQ-MXFP4-224
+readonly MODEL=/Users/kearm/models/RecursiveSI-Flint-40B-A2.5B-RCO-224-MIXED-MLX-GPTQ-MXFP4
 readonly LABEL=dev.resmp.flint224-mxfp4
 readonly PLIST="$REPO/scripts/$LABEL.plist"
 readonly STATE=/Users/kearm/.local/state/flint224-mxfp4
@@ -28,6 +28,8 @@ run_server() {
 		--prefill-step-size 2048 \
 		--max-tokens 2048 \
 		--prompt-cache-size 32 \
+		--prompt-cache-bytes 8GB \
+		--idle-warmup-seconds 600 \
 		--temp 0 \
 		--log-level INFO
 }
@@ -59,8 +61,9 @@ status)
 	fi
 	curl -fsS --max-time 5 "http://127.0.0.1:$PORT/health"
 	echo
-	curl -fsS --max-time 5 "http://127.0.0.1:$PORT/v1/models"
-	echo
+	curl -fsS --max-time 5 "http://127.0.0.1:$PORT/v1/models" | jq '{count: (.data | length), ids: [.data[].id]}'
+	ps -axo rss,command | grep "flint_mlx_server.py" | grep -v grep | awk '{printf "rss_mib=%.1f cmd=", $1/1024; $1=""; print}'
+	tail -5 "$STATE/logs/server.log" | grep -E "Prompt Cache|error" || true
 	;;
 *)
 	echo "Usage: $0 {run|restore|evict|status}" >&2

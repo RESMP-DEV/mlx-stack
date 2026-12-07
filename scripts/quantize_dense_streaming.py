@@ -41,6 +41,8 @@ F4E2M1_MAX = 6.0
 MXFP4_GROUP_SIZE = 32
 MXFP4_BITS = 4
 ELEMENTS_PER_UINT32 = 32 // MXFP4_BITS  # 8 nibbles per uint32 word
+AFFINE8_BITS = 8
+AFFINE8_GROUP_SIZE = 64
 
 SAFETENSORS_DTYPES = {
     "BOOL": "bool",
@@ -248,6 +250,103 @@ def dequantize_mxfp4(
     return (values * scale).reshape(*lead, in_features)
 
 
+# --------------------------------------------------------------- affine8 core
+
+
+def pack_codes(codes: np.ndarray, bits: int) -> np.ndarray:
+    """Pack unsigned codes into uint32 words, first code in the low bits.
+
+    Matches MLX affine packing for bits 2, 4, and 8: ``32 // bits`` codes per
+    word, least-significant code first.
+    """
+    if bits not in (2, 4, 8):
+        raise StreamingQuantError(f"cannot pack {bits}-bit codes for MLX")
+    per_word = 32 // bits
+    codes = np.asarray(codes, dtype=np.uint8)
+    *lead, count = codes.shape
+    if count % per_word != 0:
+        raise StreamingQuantError(f"last dim {count} is not a multiple of {per_word}")
+    grouped = codes.reshape(*lead, count // per_word, per_word)
+    words = np.zeros((*lead, count // per_word), dtype=np.uint32)
+    for index in range(per_word):
+        words |= grouped[..., index].astype(np.uint32) << np.uint32(bits * index)
+    return words
+
+
+def unpack_codes(words: np.ndarray, bits: int, out_elements: int) -> np.ndarray:
+    """Inverse of :func:`pack_codes`, returning ``out_elements`` codes."""
+    if bits not in (2, 4, 8):
+        raise StreamingQuantError(f"cannot unpack {bits}-bit codes for MLX")
+    per_word = 32 // bits
+    words = np.asarray(words, dtype=np.uint32)
+    mask = np.uint32((1 << bits) - 1)
+    parts = [words >> np.uint32(bits * index) & mask for index in range(per_word)]
+    codes = np.stack(parts, axis=-1).reshape(*words.shape[:-1], -1)
+    return codes[..., :out_elements].astype(np.uint8)
+
+
+def quantize_affine8(
+    weight: np.ndarray, group_size: int = AFFINE8_GROUP_SIZE
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Quantize a float weight to unsigned 8-bit affine codes.
+
+    Uses exact float32 min/max parameters so the round trip reproduces the
+    stored float32 scales and biases without a second rounding error.
+    Returns ``(uint8 codes, float32 scales, float32 biases)``.
+    """
+    weight = np.asarray(weight, dtype=np.float32)
+    if weight.ndim < 2:
+        raise StreamingQuantError(
+            f"affine8 needs a 2-D weight, got shape {weight.shape}"
+        )
+    in_features = weight.shape[-1]
+    if in_features % group_size != 0:
+        raise StreamingQuantError(
+            f"in_features {in_features} is not a multiple of group_size {group_size}"
+        )
+    *lead, _ = weight.shape
+    n_groups = in_features // group_size
+    blocks = weight.reshape(*lead, n_groups, group_size)
+    maxq = np.float32(255.0)
+    block_min = blocks.min(axis=-1).astype(np.float32)
+    block_max = blocks.max(axis=-1).astype(np.float32)
+    scale = np.where(block_max > block_min, (block_max - block_min) / maxq, 1.0).astype(
+        np.float32
+    )
+    bias = np.where(block_max > block_min, block_min, 0.0).astype(np.float32)
+    safe_scale = np.where(scale == 0.0, np.float32(1.0), scale)
+    codes = np.rint((blocks - bias[..., None]) / safe_scale[..., None]).astype(np.int64)
+    codes = np.clip(codes, 0, 255).astype(np.uint8)
+    return codes.reshape(*lead, in_features), scale, bias
+
+
+def dequantize_affine8(
+    packed: np.ndarray,
+    scales: np.ndarray,
+    biases: np.ndarray,
+    group_size: int = AFFINE8_GROUP_SIZE,
+) -> np.ndarray:
+    """Dequantize packed affine8 codes back to float32."""
+    packed = np.asarray(packed, dtype=np.uint32)
+    scales = np.asarray(scales, dtype=np.float32)
+    biases = np.asarray(biases, dtype=np.float32)
+    in_features = packed.shape[-1] * (32 // AFFINE8_BITS)
+    codes = unpack_codes(packed, AFFINE8_BITS, in_features)
+    *lead, _ = codes.shape
+    n_groups = in_features // group_size
+    if scales.shape[-1] != n_groups or biases.shape[-1] != n_groups:
+        raise StreamingQuantError(
+            f"scale/bias group count does not match packed weight: "
+            f"{scales.shape[-1]}, {biases.shape[-1]} vs {n_groups}"
+        )
+    values = (
+        codes.astype(np.float32).reshape(*lead, n_groups, group_size)
+        * scales[..., None].astype(np.float32)
+        + biases[..., None].astype(np.float32)
+    )
+    return values.reshape(*lead, in_features)
+
+
 # ------------------------------------------------------------ safetensors io
 
 
@@ -396,8 +495,8 @@ def select_targets(
 def quantize_shard(
     source: Path,
     destination: Path,
-    group_size: int = MXFP4_GROUP_SIZE,
-    bits: int = MXFP4_BITS,
+    group_size: int,
+    mode: str,
 ) -> dict[str, Any]:
     """Quantize one shard's dense BF16 tensors and write a replacement shard."""
     header, data_start = read_header(source)
@@ -418,24 +517,42 @@ def quantize_shard(
             continue
         raw = read_tensor_bytes(source, header, data_start, name)
         weight = decode_floats(raw, info["dtype"]).reshape(info["shape"])
-        packed, scale_codes = quantize_mxfp4(weight, group_size)
         module_path = name[: -len(".weight")]
+        if mode == "mxfp4":
+            packed, scale_codes = quantize_mxfp4(weight, group_size)
+            scale_dtype = "U8"
+            scale_payload = scale_codes.astype(np.uint8).tobytes()
+            scale_shape = list(scale_codes.shape)
+            bias_payload: bytes | None = None
+            bias_shape: list[int] | None = None
+        elif mode == "affine8":
+            codes, scale_codes, bias_codes = quantize_affine8(weight, group_size)
+            packed = pack_codes(codes, AFFINE8_BITS)
+            scale_dtype = "F32"
+            scale_payload = scale_codes.astype("<f4").tobytes()
+            scale_shape = list(scale_codes.shape)
+            bias_payload = bias_codes.astype("<f4").tobytes()
+            bias_shape = list(bias_codes.shape)
+        else:
+            raise StreamingQuantError(f"unsupported mode {mode}")
         packed_bytes = packed.astype("<u4").tobytes()
-        scale_bytes = scale_codes.astype(np.uint8).tobytes()
+        scale_bytes = scale_payload
+        bias_bytes = bias_payload if bias_payload is not None else b""
         in_memory.append((name, "U32", list(packed.shape), packed_bytes))
-        in_memory.append(
-            (f"{module_path}.scales", "U8", list(scale_codes.shape), scale_bytes)
-        )
-        quantized_bytes += len(packed_bytes) + len(scale_bytes)
+        in_memory.append((f"{module_path}.scales", scale_dtype, scale_shape, scale_bytes))
+        if bias_payload is not None and bias_shape is not None:
+            in_memory.append((f"{module_path}.biases", scale_dtype, bias_shape, bias_bytes))
+        quantized_bytes += len(packed_bytes) + len(scale_bytes) + len(bias_bytes)
         original_bytes += size
         detail.append(
             {
                 "tensor": name,
                 "shape": list(info["shape"]),
                 "original_bytes": size,
-                "quantized_bytes": len(packed_bytes) + len(scale_bytes),
+                "quantized_bytes": len(packed_bytes) + len(scale_bytes) + len(bias_bytes),
                 "packed_shape": list(packed.shape),
-                "scale_shape": list(scale_codes.shape),
+                "scale_shape": scale_shape,
+                "bias_shape": bias_shape,
             }
         )
     ordered: list[tuple[str, str, list[int], bytes]] = []
@@ -446,7 +563,10 @@ def quantize_shard(
         start, end = info["data_offsets"]
         if name in targets:
             module_path = name[: -len(".weight")]
-            for candidate in (name, f"{module_path}.scales"):
+            candidates = [name, f"{module_path}.scales"]
+            if mode == "affine8":
+                candidates.append(f"{module_path}.biases")
+            for candidate in candidates:
                 for entry in in_memory:
                     if entry[0] == candidate:
                         ordered.append(entry)
@@ -497,7 +617,7 @@ def plan_targets(
 
 
 def project_shard(
-    source: Path, targets: Iterable[str], group_size: int
+    source: Path, targets: Iterable[str], group_size: int, mode: str
 ) -> dict[str, int]:
     """Project the quantized size of one shard's targets without quantizing."""
     header, _ = read_header(source)
@@ -509,8 +629,10 @@ def project_shard(
         for dim in info["shape"]:
             numel *= dim
         original += numel * 2  # BF16 source
-        # MXFP4: 4 bits per weight plus one E8M0 byte per group of group_size.
-        projected += numel * MXFP4_BITS // 8 + numel // group_size
+        if mode == "mxfp4":
+            projected += numel * MXFP4_BITS // 8 + numel // group_size
+        elif mode == "affine8":
+            projected += numel + numel * 2 * 2 // group_size
     return {
         "original_bytes": original,
         "projected_quantized_bytes": projected,
@@ -559,11 +681,20 @@ def artifact_bytes_per_token(model_dir: Path, index: dict[str, Any]) -> dict[str
     }
 
 
+def quantization_config(group_size: int, mode: str) -> dict[str, Any]:
+    """Return the loader's global quantization config for this mode."""
+    return {
+        "group_size": group_size,
+        "bits": AFFINE8_BITS if mode == "affine8" else MXFP4_BITS,
+        "mode": mode,
+    }
+
+
 def run_artifact(
     model_dir: Path,
     output_dir: Path | None,
     group_size: int,
-    bits: int,
+    mode: str,
     dry_run: bool,
     report_path: Path | None,
 ) -> dict[str, Any]:
@@ -572,6 +703,7 @@ def run_artifact(
     per_shard = plan_targets(model_dir, index, group_size)
     shard_reports: list[dict[str, Any]] = []
     new_weight_map: dict[str, str] = {}
+    affine_modules: list[str] = []
     total_original = 0
     total_quantized = 0
     total_written = 0
@@ -594,7 +726,7 @@ def run_artifact(
             continue
         if dry_run:
             size = source.stat().st_size
-            projected = project_shard(source, targets, group_size)
+            projected = project_shard(source, targets, group_size, mode)
             shard_reports.append(
                 {
                     "source": shard,
@@ -613,7 +745,7 @@ def run_artifact(
             continue
         assert output_dir is not None
         output_dir.mkdir(parents=True, exist_ok=True)
-        report = quantize_shard(source, output_dir / shard, group_size, bits)
+        report = quantize_shard(source, output_dir / shard, group_size, mode)
         shard_reports.append(report)
         total_original += report["original_bytes"]
         total_quantized += report["quantized_bytes"]
@@ -621,13 +753,17 @@ def run_artifact(
         for name in per_shard[shard]:
             new_weight_map[name] = shard
         for detail in report["detail"]:
-            new_weight_map[detail["tensor"][: -len(".weight")] + ".scales"] = shard
+            module_path = detail["tensor"][: -len(".weight")]
+            new_weight_map[module_path + ".scales"] = shard
+            if mode == "affine8":
+                new_weight_map[module_path + ".biases"] = shard
+                affine_modules.append(module_path)
     summary = {
         "model_dir": str(model_dir),
         "output_dir": str(output_dir) if output_dir else None,
-        "mode": "mxfp4",
+        "mode": mode,
         "group_size": group_size,
-        "bits": bits,
+        "bits": AFFINE8_BITS if mode == "affine8" else MXFP4_BITS,
         "dry_run": dry_run,
         "traffic": traffic,
         "shards": shard_reports,
@@ -641,7 +777,7 @@ def run_artifact(
             if destination.exists():
                 continue
             source = model_dir / shard
-            source.symlink_to(source)
+            destination.symlink_to(source)
         new_index = {
             "metadata": {
                 "total_size": sum(
@@ -657,10 +793,34 @@ def run_artifact(
         (output_dir / "model.safetensors.index.json").write_text(
             json.dumps(new_index, indent=4)
         )
-        for extra in ("config.json", "generation_config.json", "tokenizer_config.json"):
-            src = model_dir / extra
-            if src.exists():
-                shutil.copyfile(src, output_dir / extra)
+        for src in sorted(model_dir.iterdir()):
+            if src.name.startswith("model-") and src.suffix == ".safetensors":
+                continue
+            if src.name == "model.safetensors.index.json":
+                continue
+            destination = output_dir / src.name
+            if destination.exists():
+                continue
+            if src.is_dir():
+                shutil.copytree(src, destination, symlinks=True)
+            else:
+                shutil.copyfile(src, destination)
+        config_path = model_dir / "config.json"
+        config = json.loads(config_path.read_text())
+        if mode == "affine8":
+            base = config.get("quantization")
+            if not isinstance(base, dict):
+                raise StreamingQuantError(
+                    f"{config_path} has no quantization config for the "
+                    "already-quantized buckets"
+                )
+            affine_entry = quantization_config(group_size, mode)
+            base.update({name: dict(affine_entry) for name in affine_modules})
+            config["quantization"] = base
+        else:
+            config["quantization"] = quantization_config(group_size, mode)
+        config["quantization_config"] = config["quantization"]
+        (output_dir / "config.json").write_text(json.dumps(config, indent=4) + "\n")
     if report_path is not None:
         report_path.write_text(json.dumps(summary, indent=2))
     return summary
@@ -675,9 +835,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path)
-    parser.add_argument("--mode", default="mxfp4", choices=("mxfp4",))
-    parser.add_argument("--group-size", type=int, default=MXFP4_GROUP_SIZE)
-    parser.add_argument("--bits", type=int, default=MXFP4_BITS)
+    parser.add_argument("--mode", default="mxfp4", choices=("mxfp4", "affine8"))
+    parser.add_argument(
+        "--group-size",
+        type=int,
+        default=None,
+        help=(
+            "elements per quantization group; defaults to 32 for mxfp4 and "
+            "64 for affine8"
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--report-json", type=Path)
     return parser
@@ -685,23 +852,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.mode != "mxfp4":
-        raise StreamingQuantError(f"unsupported mode {args.mode}")
-    if args.bits != MXFP4_BITS:
-        raise StreamingQuantError(f"unsupported bit width {args.bits}")
+    if args.group_size is None:
+        args.group_size = (
+            AFFINE8_GROUP_SIZE if args.mode == "affine8" else MXFP4_GROUP_SIZE
+        )
+    bits = AFFINE8_BITS if args.mode == "affine8" else MXFP4_BITS
+    if args.mode == "affine8" and args.group_size < 1:
+        raise StreamingQuantError(f"invalid group size {args.group_size}")
     if not args.dry_run and args.output_dir is None:
         raise StreamingQuantError("--output-dir is required unless --dry-run is given")
     summary = run_artifact(
         args.model_dir,
         args.output_dir,
         args.group_size,
-        args.bits,
+        args.mode,
         args.dry_run,
         args.report_json,
     )
     traffic = summary["traffic"]
     print(f"model_dir            : {summary['model_dir']}")
-    print(f"mode                 : {summary['mode']} g{args.group_size} b{args.bits}")
+    print(f"mode                 : {summary['mode']} g{args.group_size} b{bits}")
     print(f"dry_run              : {summary['dry_run']}")
     print(
         "dense bucket         : "
