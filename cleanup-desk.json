@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "tool": "cleanup-desk",
+  "measured_at": "2026-12-12T03:48:16+00:00",
+  "source_revision": "b4cc7c6d10419ddc6c6abf5ef9a90b47ed50caa3",
+  "settings": {
+    "loc_threshold": 1000
+  },
+  "file_ceilings": {
+    "mlx_gptq/dflash2_distill.py": 1087,
+    "runtime/dflash-mlx/dflash_mlx/benchmark.py": 1912,
+    "runtime/dflash-mlx/dflash_mlx/cache/prefix_l2.py": 1011,
+    "runtime/dflash-mlx/dflash_mlx/engine/spec_epoch.py": 2931,
+    "runtime/dflash-mlx/dflash_mlx/engine/target_qwen_gdn.py": 1073,
+    "runtime/dflash-mlx/dflash_mlx/server/metrics.py": 1212,
+    "runtime/dflash-mlx/dflash_mlx/verify_qmm.py": 1167,
+    "runtime/dflash-mlx/tests/test_bench_agentic_trace.py": 1878,
+    "runtime/dflash-mlx/tests/test_benchmark_cli.py": 1751,
+    "runtime/dflash-mlx/tests/test_prefill_step_size_runtime.py": 2695,
+    "runtime/dflash-mlx/tests/test_prefix_cache.py": 2153,
+    "runtime/dflash-mlx/tests/test_prefix_cache_integration.py": 1778,
+    "runtime/dflash-mlx/tests/test_prefix_l2.py": 1598,
+    "runtime/dflash-mlx/tests/test_server_metrics.py": 1074,
+    "runtime/dflash-mlx/tools/benchmarks/_agentic_trace.py": 3255
+  },
+  "ceilings": {
+    "hygiene.commented-code": 2,
+    "hygiene.duplicate-block": 14,
+    "hygiene.marker": 1,
+    "hygiene.orphan-script": 10,
+    "hygiene.stale-reference": 16,
+    "hygiene.unused-symbol": 5,
+    "pep.E402": 3,
+    "pep.E501": 105,
+    "pep.E702": 1,
+    "pep.E731": 1,
+    "pep.E741": 1,
+    "pep.F401": 4,
+    "pep.F841": 3,
+    "pep.N802": 2,
+    "pep.N803": 10,
+    "pep.N806": 14,
+    "pep.N812": 6,
+    "pep.N818": 3,
+    "pep.format": 142
+  }
+}
