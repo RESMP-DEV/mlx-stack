@@ -159,7 +159,7 @@ def write_receipt(
             )
         state = source_state(root)
         failure = "check failure"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - a probe records any failure instead of aborting
         state = source_state(root)
         failure = f"{type(exc).__name__}: {exc}"
         entries.append(
@@ -184,6 +184,10 @@ def write_receipt(
             "CPU checks do not prove CUDA or Metal kernel performance.",
             "Synthetic tests do not qualify DFlash2 model quality.",
             "No model artifact is uploaded or published by this dispatcher.",
+            (
+                "Torch-dependent test modules are ignored where torch is blocked; "
+                "run them on the CUDA host, where the same files execute."
+            ),
         ],
         "checks": entries,
         "passed": bool(entries)

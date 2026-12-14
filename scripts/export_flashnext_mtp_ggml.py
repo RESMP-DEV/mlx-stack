@@ -53,7 +53,7 @@ def export_candidate(
         name = key[: -len(".q")]
         module = modules.get(name)
         if not isinstance(module, torch.nn.Linear):
-            raise ValueError(f"QAT tensor {key} has no matching linear module")
+            raise TypeError(f"QAT tensor {key} has no matching linear module")
         weight = module.weight.detach().cpu()
         target = GGML_FORMATS[requested_format]
         columns = int(weight.shape[-1])
