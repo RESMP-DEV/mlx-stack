@@ -7,6 +7,7 @@ import json
 import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from typing import Any
 
 
@@ -57,7 +58,7 @@ def plan_confidence_varlen(
         raise ServingContractError("proposal offsets must have slot_count + 1 entries")
     if any(offset < 0 for offset in proposal_offsets):
         raise ServingContractError("proposal offsets are negative")
-    if any(left > right for left, right in zip(proposal_offsets, proposal_offsets[1:])):
+    if any(left > right for left, right in pairwise(proposal_offsets)):
         raise ServingContractError("proposal offsets decrease")
     if any(maximum < 0 for maximum in draft_maxima):
         raise ServingContractError("draft maximum is negative")

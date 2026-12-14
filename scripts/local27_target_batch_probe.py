@@ -40,8 +40,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 DEFAULT_MODEL = "/Users/kearm/models/Qwen3.8-27B-MLX-GPTQ-MXFP4"
 DEFAULT_PROMPT = (
@@ -60,11 +61,11 @@ def fetch_json(url: str, *, timeout: float) -> dict[str, Any]:
     with urllib.request.urlopen(url, timeout=timeout) as response:
         value = json.load(response)
     if not isinstance(value, dict):
-        raise ValueError(f"{url} did not return a JSON object")
+        raise TypeError(f"{url} did not return a JSON object")
     return value
 
 
-def content_hash(content: Optional[str]) -> Optional[str]:
+def content_hash(content: str | None) -> str | None:
     """Return the SHA-256 of the exact visible content bytes."""
     if content is None:
         return None
@@ -158,9 +159,7 @@ def _is_transient_socket_error(exc: BaseException) -> bool:
         reason = exc.reason
         if isinstance(reason, (ConnectionResetError, BrokenPipeError, TimeoutError)):
             return True
-        if isinstance(reason, OSError) and reason.errno in _TRANSIENT_ERRNOS:
-            return True
-        return False
+        return bool(isinstance(reason, OSError) and reason.errno in _TRANSIENT_ERRNOS)
     if isinstance(exc, (ConnectionResetError, BrokenPipeError, TimeoutError)):
         return True
     return isinstance(exc, OSError) and exc.errno in _TRANSIENT_ERRNOS
@@ -256,7 +255,7 @@ def streaming_health(
     started = time.perf_counter()
     chunks = 0
     text_parts: list[str] = []
-    finish_reason: Optional[str] = None
+    finish_reason: str | None = None
     usage: dict[str, Any] = {}
     done = False
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -384,14 +383,14 @@ class MetricsSampler:
         self._samples: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self._started_at = 0.0
 
     def _sample_once(self) -> dict[str, Any]:
         elapsed_s = time.perf_counter() - self._started_at
         try:
             payload = self._fetch(url=self._url, timeout=self._timeout)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a probe records any failure instead of aborting
             return {
                 "elapsed_s": elapsed_s,
                 "error": f"{type(exc).__name__}: {exc}",
@@ -451,7 +450,7 @@ def run_matrix(
     timeout: float,
     stagger_s: float,
     logprobs: bool = False,
-    sampler: Optional[MetricsSampler] = None,
+    sampler: MetricsSampler | None = None,
 ) -> dict[str, Any]:
     def one(index: int) -> dict[str, Any]:
         time.sleep(stagger_s * index)
@@ -465,7 +464,7 @@ def run_matrix(
                 timeout=timeout,
                 logprobs=logprobs,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a probe records any failure instead of aborting
             return {
                 "i": index,
                 "queued_s": stagger_s * index,
@@ -626,7 +625,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         passed = bool(report["health"].get("finish_reason"))
     else:
-        sampler: Optional[MetricsSampler] = None
+        sampler: MetricsSampler | None = None
         if args.metrics_interval_ms > 0:
             sampler = MetricsSampler(
                 fetch=fetch_json,
@@ -668,7 +667,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_tokens=args.stream_health_max_tokens,
                 timeout=args.timeout,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a probe records any failure instead of aborting
             report["stream_health"] = {
                 "error": f"{type(exc).__name__}: {exc}",
             }

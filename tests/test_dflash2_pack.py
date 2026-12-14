@@ -1,5 +1,7 @@
 import numpy as np
 import pytest
+
+from conftest import torch_blocked
 from mlx_gptq.packing import pack_mxfp4, unpack_q
 
 
@@ -16,16 +18,18 @@ def test_pack_mxfp4_rejects_unaligned_columns():
         pack_mxfp4(np.zeros(4, dtype=np.uint8))
 
 
+@pytest.mark.skipif(torch_blocked(), reason="torch is blocked on this host")
 def test_pack_reads_config_from_explicit_root(tmp_path):
     """A weights-only training run must pack with the base model config."""
     import argparse
     import json
 
     import torch
+    from safetensors.torch import save_file
+
     from mlx_gptq.artifacts import ArtifactWriter
     from mlx_gptq.dflash2_pack import pack
     from mlx_gptq.grid import rtn_quantize_mxfp
-    from safetensors.torch import save_file
 
     config_root = tmp_path / "base"
     config_root.mkdir()
@@ -74,8 +78,10 @@ def test_pack_reads_config_from_explicit_root(tmp_path):
     assert config["quantization"]["mode"] == "mxfp4"
 
 
+@pytest.mark.skipif(torch_blocked(), reason="torch is blocked on this host")
 def test_pack_rejects_missing_config():
     import pytest
+
     from mlx_gptq.dflash2_pack import _config_source
 
     with pytest.raises(FileNotFoundError):

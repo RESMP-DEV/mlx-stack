@@ -15,7 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -348,7 +348,7 @@ def _mxfp4_matmul_kernel(
     scale_values = tl.arange(0, 32 * 4 * 4)
 
     accumulator = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
-    for k in range(0, num_k_blocks):
+    for k in range(num_k_blocks):
         a_offs = (
             offs_am[:, None] * stride_am
             + (k * (BLOCK_K // 2) + offs_packed_k)[None, :] * stride_ak
@@ -709,7 +709,7 @@ def native_mma_markers() -> dict[str, bool]:
         "bf16_mma": False,
         "fp8_mma": False,
     }
-    for key, kernel in kernels.items():
+    for kernel in kernels.values():
         ptx = kernel.asm.get("ptx", "")
         markers["mxf4nvf4"] |= "kind::mxf4nvf4" in ptx
         markers["bf16_mma"] |= "kind::mxf4" not in ptx and "bf16" in ptx
@@ -754,7 +754,7 @@ def main() -> int:
 
     receipt = {
         "schema_version": 1,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "operator": "Codex",
         "device": {
             "name": properties.name,
@@ -770,14 +770,14 @@ def main() -> int:
         "max_rel_error_threshold": arguments.max_rel_error,
         "results": results,
         "non_claims": [
-            "Both operands are block-scaled MXFP4; mixed MXFP8 by MXFP4 "
-            "compiled to BF16 emulation in the live probe.",
-            "The gate is per-element relative error plus an absolute floor of "
-            "one percent of the global reference maximum.",
-            "Synthetic operands prove kernel numerics and throughput, not "
-            "DFlash2 model quality.",
-            "Isolated GEMM latency does not predict end-to-end training or "
-            "serving throughput.",
+            ("Both operands are block-scaled MXFP4; mixed MXFP8 by MXFP4 "
+            "compiled to BF16 emulation in the live probe."),
+            ("The gate is per-element relative error plus an absolute floor of "
+            "one percent of the global reference maximum."),
+            ("Synthetic operands prove kernel numerics and throughput, not "
+            "DFlash2 model quality."),
+            ("Isolated GEMM latency does not predict end-to-end training or "
+            "serving throughput."),
             "No DFlash2 artifact is packed, run, or accepted by this benchmark.",
         ],
     }

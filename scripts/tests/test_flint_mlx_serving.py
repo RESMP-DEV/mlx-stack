@@ -6,6 +6,7 @@ import sys
 from http.server import ThreadingHTTPServer
 
 import pytest
+
 from scripts.flint_mlx_server import main as server_main
 from scripts.flint_mlx_server_benchmark import (
     Case,

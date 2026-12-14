@@ -11,7 +11,7 @@ import statistics
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -230,7 +230,7 @@ def run_group(
         body = build_request_body(model, prompt, case.max_tokens, suppressed_eos_ids)
         try:
             results[index] = one_request(host, port, body, barrier, timeout, index)
-        except BaseException as error:
+        except BaseException as error:  # noqa: BLE001 - a worker reports its own failure
             results[index] = error
 
     threads = [
@@ -314,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         "schema_version": 1,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "run_id": run_id,
         "endpoint": f"http://{args.host}:{args.port}/v1/completions",
         "model": args.model,

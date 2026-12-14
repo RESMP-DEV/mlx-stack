@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
                 response.read()
                 conn.close()
                 ready = 200 <= response.status < 300
-            except Exception:
+            except Exception:  # noqa: BLE001 - a failed probe means not ready
                 ready = False
             self._write_json(
                 200 if ready else 503,
@@ -138,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(response_body)
             conn.close()
             success = True
-        except Exception:
+        except Exception:  # noqa: BLE001 - any backend failure becomes a 503
             self._write_json(503, {"error": "local27 backend unavailable"})
         finally:
             _end(success)

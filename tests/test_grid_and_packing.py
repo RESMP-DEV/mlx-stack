@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 import torch
+
 from mlx_gptq.artifacts import pack_nibbles, unpack_nibbles
 from mlx_gptq.grid import _e2m1_codes, rtn_quantize, rtn_quantize_mxfp
 from mlx_gptq.packing import pack_q, unpack_q
