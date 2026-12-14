@@ -8,9 +8,10 @@ import json
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = ROOT / "build/reports/quality/receipt.json"
@@ -172,7 +173,7 @@ def write_receipt(
 
     receipt = {
         **state,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "operator": "Codex",
         "mode": "quality",
         "scope": (

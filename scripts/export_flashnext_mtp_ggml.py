@@ -6,14 +6,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import torch
+from safetensors.torch import load_file, save_file
+
 from mlx_gptq.flashnext_mtp_eval import load_candidate
 from mlx_gptq.flashnext_mtp_model import FlashNextMTP
 from mlx_gptq.ggml_native import GGML_FORMATS, NativeGGMLQuantizer
-from safetensors.torch import load_file, save_file
 
 
 def sha256(path: Path) -> str:
@@ -86,7 +87,7 @@ def export_candidate(
     )
     receipt = {
         "schema_version": 1,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "checkpoint": str(checkpoint),
         "lora_sha256": sha256(lora),
         "qat_sha256": sha256(qat),

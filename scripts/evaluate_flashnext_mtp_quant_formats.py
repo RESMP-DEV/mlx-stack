@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from safetensors.torch import load_file
+
 from mlx_gptq.flashnext_mtp import MixedNativeMTPPairDataset, NativeMTPBank
 from mlx_gptq.flashnext_mtp_eval import evaluate, load_candidate, paired_test, per_pair
 from mlx_gptq.flashnext_mtp_model import FlashNextMTP
 from mlx_gptq.ggml_native import GGML_FORMATS, NativeGGMLQuantizer
-from safetensors.torch import load_file
 
 DEFAULT_FORMATS = ("iq4_xs", "iq4_nl", "q4_0", "q4_k", "iq3_s")
 
@@ -49,7 +50,7 @@ def run(arguments: argparse.Namespace) -> int:
     modules = dict(model.named_modules())
     for name in names:
         if not isinstance(modules[name], torch.nn.Linear):
-            raise ValueError(f"{name} is not linear")
+            raise TypeError(f"{name} is not linear")
 
     base_metrics = evaluate(model, dataset, indices, arguments.device, dtype)
     base_records = per_pair(model, dataset, indices, arguments.device, dtype)

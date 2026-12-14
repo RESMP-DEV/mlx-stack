@@ -7,7 +7,7 @@ import argparse
 import hashlib
 import json
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -77,7 +77,7 @@ def export_checkpoint(source: Path, output: Path) -> dict[str, object]:
 
     receipt = {
         "schema_version": 1,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "source": str(source),
         "output": str(output),
         "tensor_count": len(expected),
@@ -85,10 +85,14 @@ def export_checkpoint(source: Path, output: Path) -> dict[str, object]:
         "total_bytes": sum(cast(int, file["bytes"]) for file in files),
         "files": files,
         "non_claims": [
-            "This is a training input artifact, not a runnable Strata MTP "
-            "runtime artifact.",
-            "The trunk, vision tower, PLE table, and tokenizer are intentionally "
-            "omitted.",
+            (
+                "This is a training input artifact, not a runnable Strata MTP "
+                "runtime artifact."
+            ),
+            (
+                "The trunk, vision tower, PLE table, and tokenizer are intentionally "
+                "omitted."
+            ),
         ],
     }
     (output / "export-receipt.json").write_text(
