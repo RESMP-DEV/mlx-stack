@@ -673,11 +673,15 @@ def run(arguments: argparse.Namespace) -> int:
         ),
         "history": history,
         "non_claims": [
-            "Validation pairs come from one private prompt and are not "
-            "session-disjoint acceptance.",
+            (
+                "Validation pairs come from one private prompt and are not "
+                "session-disjoint acceptance."
+            ),
             "Offline W&B logging does not prove online synchronization.",
-            "MXFP4 QAT export proves the effective grid, not runtime "
-            "integration or speed.",
+            (
+                "MXFP4 QAT export proves the effective grid, not runtime "
+                "integration or speed."
+            ),
             "No candidate is promoted to Strata serving.",
         ],
     }

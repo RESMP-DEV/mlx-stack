@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+
 from mlx_gptq.flashnext_mtp import (
     MixedNativeMTPPairDataset,
     NativeMTPBank,

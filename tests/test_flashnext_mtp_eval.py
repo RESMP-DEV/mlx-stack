@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 import torch
-from mlx_gptq.flashnext_mtp_eval import load_ggml_candidate, paired_test
-from mlx_gptq.ggml_native import GGML_FORMATS, NativeGGMLQuantizer
 from safetensors import safe_open
 from safetensors.torch import save_file
+
+from mlx_gptq.flashnext_mtp_eval import load_ggml_candidate, paired_test
+from mlx_gptq.ggml_native import GGML_FORMATS, NativeGGMLQuantizer
 
 
 def _record(ce: float, top1: float) -> dict[str, float]:

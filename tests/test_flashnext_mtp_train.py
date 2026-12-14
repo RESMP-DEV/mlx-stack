@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import torch
+
 from mlx_gptq.flashnext_mtp_model import FlashNextMTP
 from mlx_gptq.flashnext_mtp_train import (
     FlashNextLoRALinear,

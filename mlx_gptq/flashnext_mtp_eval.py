@@ -75,7 +75,7 @@ def load_ggml_candidate(
     """Apply a native-GGML packed candidate and its per-module format map."""
     with safe_open(str(ggml_path), framework="pt", device="cpu") as handle:
         metadata = handle.metadata() or {}
-        artifact = {key: handle.get_tensor(key) for key in handle.keys()}
+        artifact = {key: handle.get_tensor(key) for key in handle}
     module_formats = json.loads(metadata.get("module_formats", "{}"))
     expected_keys = {f"{name}.blocks" for name in module_formats}
     if set(artifact) != expected_keys:
@@ -216,7 +216,7 @@ def paired_test(
     else:
         # Exact two-sided binomial test on the discordant pairs.
         k = min(wins, losses)
-        cumulative = sum(_binomial_coefficient(total, i) for i in range(0, k + 1))
+        cumulative = sum(_binomial_coefficient(total, i) for i in range(k + 1))
         p_value = min(1.0, 2.0 * cumulative / (2**total))
     differences = [
         candidate_record["loss_ce"] - base_record["loss_ce"]

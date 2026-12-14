@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+
 from mlx_gptq.flashnext_mtp import (
     NativeMTPBank,
     NativeMTPPairDataset,
@@ -62,7 +63,7 @@ def write_bank(
                     1,
                 ]
             )
-    (root / "prompt.ids").write_text(",".join(["1", "2", "3"]) + "\n")
+    (root / "prompt.ids").write_text("1,2,3\n")
     return argmax
 
 

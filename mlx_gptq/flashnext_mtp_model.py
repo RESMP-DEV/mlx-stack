@@ -69,7 +69,7 @@ class FlashNextMTP(torch.nn.Module):
         device: str,
         dtype: torch.dtype = torch.bfloat16,
         attention_implementation: str = "sdpa",
-    ) -> "FlashNextMTP":
+    ) -> FlashNextMTP:
         """Load the 31 mtp tensors and shared target embedding/head exactly."""
         checkpoint = Path(checkpoint)
         config = AutoConfig.from_pretrained(checkpoint, local_files_only=True)

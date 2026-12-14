@@ -345,8 +345,10 @@ def write_training_manifest(
             "reason": "native Qwen4Exp MTP predicts position i+2",
         },
         "non_claims": [
-            "This manifest validates data alignment only; it does not train or "
-            "qualify an MTP candidate.",
+            (
+                "This manifest validates data alignment only; it does not "
+                "train or qualify an MTP candidate."
+            ),
             "Full-vocabulary logits are the frozen teacher signal, not student output.",
         ],
     }
