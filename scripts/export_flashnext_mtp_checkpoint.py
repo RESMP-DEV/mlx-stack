@@ -39,6 +39,7 @@ def export_checkpoint(source: Path, output: Path) -> dict[str, object]:
         raise FileExistsError(f"compact checkpoint output is not empty: {output}")
     output.mkdir(parents=True, exist_ok=True)
     exported_map: dict[str, str] = {}
+    shutil.copy2(source / "config.json", output / "config.json")
     files: list[dict[str, object]] = []
 
     for shard in shards:
@@ -70,7 +71,8 @@ def export_checkpoint(source: Path, output: Path) -> dict[str, object]:
     (output / "model.safetensors.index.json").write_text(
         json.dumps(index, indent=2) + "\n", encoding="utf-8"
     )
-    shutil.copy2(source / "config.json", output / "config.json")
+    # The config is copied first, so a missing or unreadable source config
+    # fails before any shard or index is written.
     expected = set(selected_names)
     if set(exported_map) != expected:
         raise RuntimeError("selected tensor set changed while exporting checkpoint")

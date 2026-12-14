@@ -60,6 +60,11 @@ def load_candidate(
         with torch.no_grad():
             module.weight.copy_(dequantized.to(module.weight.dtype))
         applied += 1
+    if applied == 0:
+        raise RuntimeError(
+            "adapter matched no module: every {name}.a key was absent from the model, "
+            "so the evaluation would have measured the base weights"
+        )
     return {
         "applied_modules": applied,
         "adapter_tensors": len(lora),

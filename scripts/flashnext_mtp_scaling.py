@@ -69,6 +69,13 @@ def run_point(arguments: argparse.Namespace, size: int, index: int) -> dict[str,
         "--wandb-name",
         f"{arguments.run_name}-banks{size:03d}",
     ]
+    for bank in arguments.eval_banks:
+        command += ["--eval-bank", str(bank)]
+    if size > len(arguments.train_banks):
+        raise SystemExit(
+            f"--train-bank provides {len(arguments.train_banks)} banks; "
+            f"the requested point needs {size}"
+        )
     for bank in arguments.train_banks[:size]:
         command += ["--bank", str(bank)]
     if arguments.confidence_floor > 0.0:

@@ -419,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seed", type=int, default=73)
     parser.add_argument(
-        "--wandb-mode", choices=("disabled", "offline", "online"), default="offline"
+        "--wandb-mode", choices=("disabled", "offline", "online"), default="disabled"
     )
     parser.add_argument("--wandb-project", default="flashnext-mtp-mxfp4-qat")
     parser.add_argument("--wandb-name")
