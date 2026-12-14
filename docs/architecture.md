@@ -227,6 +227,69 @@ provenance and non-claims is not accepted.
   proof, not a quality-recovery result. See
   `evidence/2026-10-24-ornith-qat-rtxpro6000-100step.md`.
 
+- Answered whether the MTP QAT gain is memorization or specialization, and
+  rebuilt the recipe accordingly. Trained on nine prompts from four corpora
+  and measured on four prompts whose group identifiers are disjoint from
+  every training prompt, the mixed head reaches 38.41% held-out top-1 against
+  a 4.84% base, with 709 wins and 23 losses over 2,044 pairs and an exact
+  McNemar p of 1.9e-177. Its same-corpus top-1 is 40.81%, so the gap between
+  fitted and held-out performance fell from 42.1 points to 2.4: the gain
+  transfers across prompts, which is specialization to the target's draft
+  distribution rather than memorization of one prompt. Teacher confidence
+  clamping was implemented and measured at floors 0.98 and 0.995; both cost
+  held-out top-1, so the published artifact uses the exact verifier
+  distribution. The improved candidate replaced the private first draft at
+  `RESMP-DEV/Qwen3.8-Flash-Next-MTP-MXFP4-QAT-draft` and the published
+  artifacts were downloaded back and hash-verified. Full evidence:
+  `evidence/2026-10-22-flashnext-mtp-mixed-prompt-generalization.json`.
+
+## 2026-10-22 Flash-Next MTP production validation
+
+The mixed-prompt draft was independently validated from its live private Hub
+revision. All four published files hash-match, its 54 LoRA and 36 MXFP4
+tensors are finite and cover 18 modules, and a fresh M4 Max MPS FP16 SDPA
+evaluation of all 2,044 group-disjoint pairs reproduced the effect: base top-1
+4.8434%, candidate 38.3072%, 707 wins versus 23 losses, and exact McNemar
+`p=7.17e-177`. The focused loader, evaluator, mixer, trainer, and export
+tests passed 31/31. Cross-device differences from the A6000 receipt are small
+and do not change the result.
+
+It is not production-usable yet. Strata loads `dense.txt`, `dense.bin`, and
+`experts.bin`, with no safetensors, LoRA, or MXFP4 dense-weight path and no
+converter from this artifact. More importantly, training optimized independent
+single-cell forwards without KV history while Strata's drafter attends over its
+own KV window (default 32,768 cells); the candidate also tunes an indexer
+projection the runtime dense path does not consume, and training used BF16
+shared components while serving binds the deployed quantized target and may
+restrict proposals through a draft vocabulary. No PyTorch/CUDA parity check,
+live speculative acceptance, throughput A/B, rollout flag, or rollback receipt
+exists. The verdict is therefore offline-validated but production NO-GO. Full
+evidence: `evidence/2026-10-22-flashnext-mtp-production-validation.json`.
+
+## 2026-10-22 Flash-Next MTP matching-bpw format selection
+
+The trained MXFP4 grid stores 17 bytes per 32 weights (4.25 bpw). Q4_0,
+IQ4_NL, and Q4_K all consume 4.5 bpw, while IQ4_XS consumes 136 bytes per 256
+weights and is the exact 4.25-bpw GGML geometry. Because four tuned matrices
+have 320/640-column rows, IQ4_XS cannot cover 12.855% of the tuned weights;
+the measured policy uses IQ4_NL for those four tensors and averages
+4.28214 bpw.
+
+All comparisons used the production `ggml_quantize_chunk` entrypoint without
+an importance matrix and the same 2,044 group-disjoint pairs. Base top-1 is
+4.8434% and MXFP4 is 38.3072%. The mixed IQ4_XS policy reaches 37.867%,
+retaining 98.68% of MXFP4's absolute top-1 gain. Q4_0 reaches 37.622%, IQ4_NL
+37.476%, Q4_K 37.280%, and IQ3_S collapses to 25.783%. Q4_0 has slightly lower
+cross-entropy, but IQ4_XS is the proper matching-bpw target for argmax draft
+transfer because it has the best top-1 result at less effective storage.
+
+The selected packed artifact contains all 18 tuned modules, covers
+89,210,880 weights in 47,754,584 bytes, and round-trips from its saved blocks
+to the same metrics. `IQ3_XS` is only a llama-quantize alias for IQ3_S in this
+pinned GGML stack, not a distinct geometry. This is still not a complete
+Strata rt_dir and does not measure live acceptance. Full evidence:
+`evidence/2026-10-22-flashnext-mtp-iq4xs-format-selection.json`.
+
 ## Contracts to preserve
 
 - E2M1 uint32 words use MLX's LSB-first `4*i` layout; byte operands use low
