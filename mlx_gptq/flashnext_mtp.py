@@ -304,12 +304,13 @@ class MixedNativeMTPPairDataset(Dataset[dict[str, torch.Tensor]]):
         """Return the number of pairs each bank contributes."""
         return [len(dataset) for dataset in self.datasets]
 
-    def negative_index(self, index: int, seed: int = 0) -> int:
+    def negative_index(self, index: int, seed: int = 0, step: int = 0) -> int:
         """Return a row index from a different bank.
 
         The negative has to come from a different prompt, otherwise it is the
         same trajectory and the comparison says nothing.  The choice is
-        deterministic in the index and the seed so a run is reproducible.
+        deterministic in the index, the seed and the optimizer step, so a run is
+        reproducible while the contrast still sees varied negatives.
         """
         if not self.datasets:
             raise IndexError(index)
@@ -319,7 +320,7 @@ class MixedNativeMTPPairDataset(Dataset[dict[str, torch.Tensor]]):
         ]
         if not banks:
             raise ValueError("a cross-prompt negative needs at least two banks")
-        chooser = random.Random(index * 1_000_003 + seed)
+        chooser = random.Random(index * 1_000_003 + seed * 31 + step)
         target_bank = chooser.choice(banks)
         offset = self.offsets[target_bank]
         span = len(self.datasets[target_bank])

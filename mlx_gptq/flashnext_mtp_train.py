@@ -242,8 +242,13 @@ def cross_prompt_contrast(
     if margin <= 0.0:
         return student.new_zeros(())
     student_log_prob = torch.log_softmax(student.float(), dim=-1)
-    own = (teacher.float() * student_log_prob).sum(dim=-1)
-    other = (negative_teacher.float() * student_log_prob).sum(dim=-1)
+    # The teachers are raw verifier logits; a cross-entropy needs their
+    # probabilities, otherwise negative logits flip a token's contribution and
+    # large logits dominate the margin arbitrarily.
+    own = (torch.softmax(teacher.float(), dim=-1) * student_log_prob).sum(dim=-1)
+    other = (torch.softmax(negative_teacher.float(), dim=-1) * student_log_prob).sum(
+        dim=-1
+    )
     return torch.clamp(margin - (own - other), min=0.0).mean()
 
 
@@ -297,14 +302,18 @@ def export_artifacts(
 
 
 def split_pairs(
-    count: int, validation_fraction: float, seed: int
+    count: int,
+    validation_fraction: float,
+    seed: int,
+    *,
+    allow_empty_training: bool = False,
 ) -> tuple[list[int], list[int]]:
     indices = list(range(count))
     random.Random(seed).shuffle(indices)
     validation_count = max(1, min(count - 1, int(count * validation_fraction)))
     validation = sorted(indices[:validation_count])
     training = sorted(indices[validation_count:])
-    if not training:
+    if not training and not allow_empty_training:
         raise ValueError("Flash-Next MTP split left no training pairs")
     return training, validation
 
@@ -493,16 +502,18 @@ def run(arguments: argparse.Namespace) -> int:
         dtype=dtype,
         attention_implementation=arguments.attention,
     )
-    replaced = install_lora(
-        model, arguments.lora_rank, arguments.lora_alpha, arguments.qat_mxfp4
-    )
     base_head = None
     if arguments.anchor_weight > 0.0:
-        # The base head is the frozen reference the anchor pulls toward.  It is
-        # captured before the adapter is folded in, so it is the true base.
+        # The base head is the frozen reference the anchor pulls toward, so it
+        # is copied before any adapter or QAT wrapper exists: a copy taken after
+        # install_lora would already be a FlashNextLoRALinear whose
+        # effective_weight() returns fake-quantized weights.
         base_head = copy.deepcopy(model).to(arguments.device)
         base_head.eval()
         base_head.requires_grad_(False)
+    replaced = install_lora(
+        model, arguments.lora_rank, arguments.lora_alpha, arguments.qat_mxfp4
+    )
     model.gradient_checkpointing = arguments.gradient_checkpointing
     optimizer = torch.optim.AdamW(
         [parameter for parameter in model.parameters() if parameter.requires_grad],
@@ -557,7 +568,7 @@ def run(arguments: argparse.Namespace) -> int:
                 if arguments.contrast_margin > 0.0 and isinstance(
                     dataset, MixedNativeMTPPairDataset
                 ):
-                    negative = dataset.negative_index(index, arguments.seed)
+                    negative = dataset.negative_index(index, arguments.seed, step)
                     negative_teacher = dataset[negative]["target_logits"]
                     negative_teacher = negative_teacher.unsqueeze(0).to(
                         arguments.device

@@ -24,7 +24,7 @@ from .flashnext_mtp import (
     NativeMTPPairDataset,
 )
 from .flashnext_mtp_model import FlashNextMTP
-from .flashnext_mtp_train import split_pairs
+from .flashnext_mtp_train import split_banks, split_pairs
 from .ggml_native import GGML_FORMATS, NativeGGMLQuantizer
 from .grid import dequantize_mxfp
 
@@ -55,7 +55,7 @@ def load_candidate(
         max_absolute = max(max_absolute, error.max().item())
         max_relative = max(
             max_relative,
-            error.max().item() / max(effective.abs().max().item(), 1e-12),
+            (error / effective.abs().clamp_min(1e-12)).max().item(),
         )
         with torch.no_grad():
             module.weight.copy_(dequantized.to(module.weight.dtype))
@@ -289,6 +289,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--validation-fraction", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=73)
+    parser.add_argument(
+        "--hold-out-banks",
+        action="store_true",
+        help=(
+            "Hold out whole banks like the trainer's --hold-out-banks, so a "
+            "validation split here is the receipt's own unseen-prompt set."
+        ),
+    )
     return parser
 
 
@@ -316,9 +324,29 @@ def run(arguments: argparse.Namespace) -> int:
     )
     if arguments.split == "all":
         indices = selected
+    elif arguments.hold_out_banks:
+        # Mirror the trainer exactly: whole banks are held out, so a validation
+        # split here is the same unseen-prompt set the receipt reports.
+        counts = [len(dataset) for dataset in dataset.datasets]
+        training_banks, validation_banks = split_banks(
+            len(counts), arguments.validation_fraction, arguments.seed
+        )
+        chosen_banks = (
+            training_banks if arguments.split == "train" else validation_banks
+        )
+        indices = [
+            index
+            for bank_index in chosen_banks
+            for index in range(sum(counts[:bank_index]), sum(counts[: bank_index + 1]))
+        ]
+        if arguments.limit > 0:
+            indices = indices[: arguments.limit]
     else:
         train_indices, validation_indices = split_pairs(
-            len(selected), arguments.validation_fraction, arguments.seed
+            len(selected),
+            arguments.validation_fraction,
+            arguments.seed,
+            allow_empty_training=arguments.split == "validation",
         )
         chosen = train_indices if arguments.split == "train" else validation_indices
         indices = [selected[index] for index in chosen]
