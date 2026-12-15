@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mlx_gptq.reasoning_entropy import (  # noqa: E402
+from mlx_gptq.reasoning_entropy import (
     calibrate,
     evaluate,
     load_tasks,

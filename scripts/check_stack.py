@@ -8,9 +8,10 @@ import json
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = ROOT / "build/reports/quality/receipt.json"
@@ -70,11 +71,22 @@ def checks(root: Path = ROOT) -> list[tuple[str, list[str], Path]]:
                 "--frozen",
                 "ruff",
                 "check",
+                "mlx_gptq/flashnext_mtp.py",
+                "mlx_gptq/flashnext_mtp_eval.py",
+                "mlx_gptq/flashnext_mtp_model.py",
+                "mlx_gptq/flashnext_mtp_train.py",
+                "mlx_gptq/ggml_native.py",
                 "scripts",
                 "tools/mxfp4_kernel",
                 "tests/test_grid_and_packing.py",
                 "runtime/dflash-mlx/dflash_mlx/server/serving_contracts.py",
                 "runtime/dflash-mlx/tests/test_serving_contracts.py",
+                "tests/test_flashnext_mtp.py",
+                "tests/test_ggml_native.py",
+                "tests/test_flashnext_mtp_eval.py",
+                "tests/test_flashnext_mtp_mixing.py",
+                "tests/test_flashnext_mtp_train.py",
+                "tests/test_export_flashnext_mtp_checkpoint.py",
             ],
             root,
         ),
@@ -157,7 +169,7 @@ def write_receipt(
             )
         state = source_state(root)
         failure = "check failure"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - a probe records any failure instead of aborting
         state = source_state(root)
         failure = f"{type(exc).__name__}: {exc}"
         entries.append(
@@ -171,7 +183,7 @@ def write_receipt(
 
     receipt = {
         **state,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "operator": "Codex",
         "mode": "quality",
         "scope": (
@@ -182,6 +194,10 @@ def write_receipt(
             "CPU checks do not prove CUDA or Metal kernel performance.",
             "Synthetic tests do not qualify DFlash2 model quality.",
             "No model artifact is uploaded or published by this dispatcher.",
+            (
+                "Torch-dependent test modules are ignored where torch is blocked; "
+                "run them on the CUDA host, where the same files execute."
+            ),
         ],
         "checks": entries,
         "passed": bool(entries)

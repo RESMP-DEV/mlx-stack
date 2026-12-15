@@ -5,6 +5,7 @@ import time
 import urllib.error
 
 import pytest
+
 from scripts.local27_target_batch_probe import (
     MetricsSampler,
     build_parser,
@@ -422,8 +423,8 @@ def test_streaming_health_parses_sse_frames(monkeypatch) -> None:
     frames = [
         b'data: {"choices": [{"delta": {"content": "1, "}}]}\n\n',
         b'data: {"choices": [{"delta": {"content": "2"}}]}\n\n',
-        b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}],'
-        b' "usage": {"prompt_tokens": 5, "completion_tokens": 2}}\n\n',
+        (b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}],'
+        b' "usage": {"prompt_tokens": 5, "completion_tokens": 2}}\n\n'),
         b"data: [DONE]\n\n",
     ]
 
@@ -630,8 +631,8 @@ class _FakeUrlopen:
         if body.get("stream"):
             frames = [
                 b'data: {"choices": [{"delta": {"content": "1, 2"}}]}\n\n',
-                b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}],'
-                b' "usage": {"prompt_tokens": 5, "completion_tokens": 2}}\n\n',
+                (b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}],'
+                b' "usage": {"prompt_tokens": 5, "completion_tokens": 2}}\n\n'),
                 b"data: [DONE]\n\n",
             ]
             return _FakeResponse(lines=frames)

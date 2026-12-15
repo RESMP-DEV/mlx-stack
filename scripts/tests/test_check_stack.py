@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-import scripts.check_stack as check_stack
+from scripts import check_stack
 
 
 def test_receipt_aggregates_runner_results(tmp_path):
