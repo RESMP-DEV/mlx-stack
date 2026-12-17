@@ -1,4 +1,4 @@
-import pytest
+import pytest  # ty: ignore[import-not-found]
 
 from mlx_gptq.calibrate import parse_vram_budgets, resolve_stash_device
 

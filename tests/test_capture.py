@@ -1,8 +1,8 @@
 """Capture: fused-expert F.linear interception and nn.Linear input dedup."""
 
-import torch
-import torch.nn.functional as F
-from torch import nn
+import torch  # ty: ignore[import-not-found]
+import torch.nn.functional as F  # ty: ignore[import-not-found]
+from torch import nn  # ty: ignore[import-not-found]
 
 from mlx_gptq.capture import CaptureManager, Stash
 
