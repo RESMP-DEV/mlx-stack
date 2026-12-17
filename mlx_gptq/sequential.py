@@ -327,6 +327,10 @@ def _resident_stash_bytes(mgr, device) -> int:
         if stash.device == dev and id(stash) not in seen:
             seen.add(id(stash))
             total += stash.nbytes()
+    for stash in getattr(mgr, "_fused_input_stashes", {}).values():
+        if stash.device == dev and id(stash) not in seen:
+            seen.add(id(stash))
+            total += stash.nbytes()
     return total
 
 

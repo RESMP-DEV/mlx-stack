@@ -96,3 +96,43 @@ def test_solve_budget_never_exceeds_declared():
     assert _solve_budget_gb(1e-6, mgr, device) == 1e-6
     # Stash bytes push the remainder below the floor: clamped to 0.25 GB.
     assert _solve_budget_gb(0.25, mgr, device) == 0.25
+
+
+def test_solve_budget_counts_fused_input_stashes():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+
+    class DummyMgr:
+        def __init__(self):
+            self.stashes = {}
+            self._fused_input_stashes = {}
+
+    mgr = DummyMgr()
+    stash = Stash("x", 4, device=device)
+    stash.chunks.append(torch.zeros(1024, 4, dtype=torch.bfloat16, device=device))
+    mgr.stashes["x"] = stash
+    fused = Stash("x::all_inputs", 4, device=device)
+    fused.chunks.append(torch.zeros(1024, 4, dtype=torch.bfloat16, device=device))
+    mgr._fused_input_stashes["x"] = fused
+    reserved = 2 * 1024 * 4 * 2
+    assert pytest.approx(4.0 - reserved / (1 << 30)) == _solve_budget_gb(
+        4.0, mgr, device
+    )
+
+
+def test_solve_budget_dedups_fused_input_stashes():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+
+    class DummyMgr:
+        def __init__(self):
+            self.stashes = {}
+            self._fused_input_stashes = {}
+
+    mgr = DummyMgr()
+    stash = Stash("x", 4, device=device)
+    stash.chunks.append(torch.zeros(1024, 4, dtype=torch.bfloat16, device=device))
+    mgr.stashes["x"] = stash
+    mgr._fused_input_stashes["x"] = stash  # same object counted once
+    reserved = 1024 * 4 * 2
+    assert pytest.approx(4.0 - reserved / (1 << 30)) == _solve_budget_gb(
+        4.0, mgr, device
+    )
