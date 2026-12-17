@@ -92,6 +92,15 @@ def test_stash_uses_configured_device():
     assert torch.allclose(H, xb.T @ xb, rtol=1e-4, atol=1e-4)
 
 
+def test_stash_does_not_alias_source_when_device_matches():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    x = torch.ones(8, 4, dtype=torch.bfloat16, device=device)
+    stash = Stash("x", 4, device=device)
+    stash.add(x)
+    x.fill_(2.0)
+    assert torch.all(stash.chunks[0] == 1.0)
+
+
 def test_capture_manager_uses_stash_device():
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
     mgr = CaptureManager(

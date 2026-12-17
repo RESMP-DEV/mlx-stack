@@ -48,7 +48,12 @@ class Stash:
                 f"stash {self.name}: got rows of dim {rows.shape[-1]}, "
                 f"expected {self.in_features}"
             )
-        self.chunks.append(rows.to(self.device, torch.bfloat16))
+        row = rows.to(self.device, torch.bfloat16)
+        if row is rows:
+            # .to() is identity when device and dtype already match; clone so
+            # the stash never aliases a live activation buffer.
+            row = row.clone()
+        self.chunks.append(row)
         self.tokens += rows.shape[0]
 
     def add_sampled(self, x: torch.Tensor, max_rows: int):

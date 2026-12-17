@@ -91,8 +91,26 @@ def parse_vram_budgets(spec: str, devices: list[str]) -> dict[str, float]:
 def resolve_stash_device(spec: str, devices: list[str]) -> str:
     """Pick the activation-stash device: forward device when CUDA, else CPU."""
     if spec == "auto":
-        return devices[0] if devices and str(devices[0]).startswith("cuda") else "cpu"
-    return spec
+        if not devices or not str(devices[0]).startswith("cuda"):
+            return "cpu"
+        spec = str(devices[0])
+    try:
+        device = torch.device(spec)
+    except RuntimeError as exc:
+        raise ValueError(f"invalid --stash-device {spec!r}: {exc}") from exc
+    if device.type == "cuda":
+        if not torch.cuda.is_available():
+            raise ValueError("--stash-device requires CUDA, but CUDA is not available")
+        index = device.index if device.index is not None else 0
+        if index >= torch.cuda.device_count():
+            raise ValueError(
+                f"--stash-device cuda:{index} is out of range for "
+                f"{torch.cuda.device_count()} CUDA device(s)"
+            )
+        return f"cuda:{index}"
+    if device.type != "cpu":
+        raise ValueError(f"unsupported --stash-device {spec!r}")
+    return "cpu"
 
 
 def main(argv=None):
@@ -229,7 +247,10 @@ def main(argv=None):
         args.vram_gb = parse_vram_budgets(args.vram_gb, args.devices)
     except ValueError as exc:
         ap.error(str(exc))
-    args.stash_device = resolve_stash_device(args.stash_device, args.devices)
+    try:
+        args.stash_device = resolve_stash_device(args.stash_device, args.devices)
+    except ValueError as exc:
+        ap.error(str(exc))
     args.overrides = parse_overrides(args.override)
     log.info("devices: %s (forward on %s)", args.devices, args.devices[0])
     log.info("stash device: %s", args.stash_device)
