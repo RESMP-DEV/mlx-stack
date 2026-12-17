@@ -88,6 +88,13 @@ def parse_vram_budgets(spec: str, devices: list[str]) -> dict[str, float]:
     return dict(zip(devices, values))
 
 
+def resolve_stash_device(spec: str, devices: list[str]) -> str:
+    """Pick the activation-stash device: forward device when CUDA, else CPU."""
+    if spec == "auto":
+        return devices[0] if devices and str(devices[0]).startswith("cuda") else "cpu"
+    return spec
+
+
 def main(argv=None):
     from .artifacts import ArtifactReader, ArtifactWriter
     from .data import load_calibration
@@ -137,7 +144,16 @@ def main(argv=None):
         default="16",
         help=(
             "expert-solve budget in GiB: one value for every device or a "
-            "comma-separated value corresponding to --devices"
+            "comma-separated value corresponding to --devices; when "
+            "--stash-device is a GPU, this budget is shared with the stashes"
+        ),
+    )
+    ap.add_argument(
+        "--stash-device",
+        default="auto",
+        help=(
+            "device for captured activation stashes: auto (forward device on "
+            "CUDA, else cpu), cpu, or a torch device such as cuda:0"
         ),
     )
     ap.add_argument("--layers-attr", default="model.layers")
@@ -213,8 +229,10 @@ def main(argv=None):
         args.vram_gb = parse_vram_budgets(args.vram_gb, args.devices)
     except ValueError as exc:
         ap.error(str(exc))
+    args.stash_device = resolve_stash_device(args.stash_device, args.devices)
     args.overrides = parse_overrides(args.override)
     log.info("devices: %s (forward on %s)", args.devices, args.devices[0])
+    log.info("stash device: %s", args.stash_device)
     log.info("expert-solve VRAM budgets: %s", args.vram_gb)
 
     model_dir = resolve_model_dir(args.model)

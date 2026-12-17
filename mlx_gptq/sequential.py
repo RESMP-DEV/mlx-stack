@@ -343,6 +343,8 @@ class Pipeline:
         self.dev0 = args.devices[0]
         self.dtype = torch.bfloat16 if args.dtype == "bfloat16" else torch.float16
         self.storage_dtype = self.dtype
+        self.stash_device = getattr(args, "stash_device", "cpu")
+        self.activation_device = torch.device(self.stash_device)
         inner = model
         for attr in args.layers_attr.split(".")[:-1]:
             inner = getattr(inner, attr)
@@ -455,7 +457,7 @@ class Pipeline:
             out = layer(hs, *positional, **kw)
             if isinstance(out, tuple):
                 out = out[0]
-            outs.append(out.detach().cpu())
+            outs.append(out.detach().to(self.activation_device))
         return outs
 
     def _bits_for(self, artifact_name: str):
@@ -704,7 +706,12 @@ class Pipeline:
                 )
                 continue
 
-            mgr = CaptureManager(layer, self.args.exclude, self.args.group_size)
+            mgr = CaptureManager(
+                layer,
+                self.args.exclude,
+                self.args.group_size,
+                device=self.stash_device,
+            )
             n_lin = len(mgr.linear_tasks)
             n_exp = sum(t.num_experts for t in mgr.fused_tasks)
             with mgr:

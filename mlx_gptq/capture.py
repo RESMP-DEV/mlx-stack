@@ -11,8 +11,9 @@ Two capture paths, both feeding CPU "stashes" of input rows:
    per-expert slice data pointers. Each expert therefore accumulates exactly
    the tokens the router sent to it.
 
-Stashes hold bf16 rows on CPU; Hessians (X^T X, fp32) are formed later on
-whichever GPU solves that matrix.
+Stashes hold bf16 rows on the configured device (CPU by default, or the
+forward device when running on CUDA); Hessians (X^T X, fp32) are formed later
+on whichever device solves that matrix.
 """
 
 from __future__ import annotations
@@ -33,9 +34,10 @@ FUSED_EXPERT_PARAMS = ("gate_up_proj", "gate_proj", "up_proj", "down_proj")
 class Stash:
     """Captured input rows for one logical weight matrix."""
 
-    def __init__(self, name: str, in_features: int):
+    def __init__(self, name: str, in_features: int, device: str = "cpu"):
         self.name = name
         self.in_features = in_features
+        self.device = torch.device(device)
         self.chunks: list[torch.Tensor] = []
         self.tokens = 0
 
@@ -46,7 +48,7 @@ class Stash:
                 f"stash {self.name}: got rows of dim {rows.shape[-1]}, "
                 f"expected {self.in_features}"
             )
-        self.chunks.append(rows.to("cpu", torch.bfloat16))
+        self.chunks.append(rows.to(self.device, torch.bfloat16))
         self.tokens += rows.shape[0]
 
     def add_sampled(self, x: torch.Tensor, max_rows: int):
@@ -100,10 +102,17 @@ class FusedExpertTask:
 class CaptureManager:
     """Owns all stashes and hooks for one decoder layer."""
 
-    def __init__(self, layer: torch.nn.Module, exclude_regex, group_size: int):
+    def __init__(
+        self,
+        layer: torch.nn.Module,
+        exclude_regex,
+        group_size: int,
+        device: str = "cpu",
+    ):
         import re
 
         self.layer = layer
+        self.device = torch.device(device)
         self.stashes: dict[str, Stash] = {}
         self.linear_tasks: list[LinearTask] = []
         self.fused_tasks: list[FusedExpertTask] = []
@@ -149,18 +158,25 @@ class CaptureManager:
                     for e in range(E):
                         key = f"{name}.{pname}::e{e}"
                         task.stash_keys.append(key)
-                        self.stashes[key] = Stash(key, p.shape[-1])
+                        self.stashes[key] = Stash(key, p.shape[-1], device=self.device)
                         ptr = p.data_ptr() + e * p.stride(0) * p.element_size()
                         self._ptr_registry[ptr] = key
                     self.fused_tasks.append(task)
                     self._fused_modules[name] = mod
                     if pname in ("gate_up_proj", "gate_proj", "up_proj"):
                         self._fused_input_stashes.setdefault(
-                            name, Stash(f"{name}::all_inputs", p.shape[-1])
+                            name,
+                            Stash(
+                                f"{name}::all_inputs",
+                                p.shape[-1],
+                                device=self.device,
+                            ),
                         )
 
         for t in self.linear_tasks:
-            self.stashes.setdefault(t.name, Stash(t.name, t.module.in_features))
+            self.stashes.setdefault(
+                t.name, Stash(t.name, t.module.in_features, device=self.device)
+            )
 
     # ---- nn.Linear pre-hooks with same-input dedup -------------------------
 

@@ -4,7 +4,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from mlx_gptq.capture import CaptureManager
+from mlx_gptq.capture import CaptureManager, Stash
 
 
 class FusedExperts(nn.Module):
@@ -79,6 +79,25 @@ def test_expert_routing_capture_and_dedup():
     H = mgr.stashes[gu.stash_keys[0]].hessian("cpu")
     assert H.shape == (32, 32) and torch.isfinite(H).all()
     mgr.check_capture_happened()
+
+
+def test_stash_uses_configured_device():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    x = torch.randn(16, 8)
+    stash = Stash("x", 8, device=device)
+    stash.add(x)
+    assert stash.chunks[0].device.type == torch.device(device).type
+    H = stash.hessian(device).cpu()
+    xb = x.to(torch.bfloat16).float()
+    assert torch.allclose(H, xb.T @ xb, rtol=1e-4, atol=1e-4)
+
+
+def test_capture_manager_uses_stash_device():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    mgr = CaptureManager(
+        ToyLayer(), exclude_regex=r"(^|\.)gate$", group_size=32, device=device
+    )
+    assert all(s.device.type == torch.device(device).type for s in mgr.stashes.values())
 
 
 class SparseRouteLayer(nn.Module):
