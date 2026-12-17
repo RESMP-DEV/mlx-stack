@@ -332,7 +332,9 @@ def _resident_stash_bytes(mgr, device) -> int:
 
 def _solve_budget_gb(budget: float, mgr, device) -> float:
     """Expert-solve budget after reserving stashes resident on `device`."""
-    return max(0.25, float(budget) - _resident_stash_bytes(mgr, device) / (1 << 30))
+    budget = float(budget)
+    floor = min(0.25, budget)  # never exceed the declared budget
+    return max(floor, budget - _resident_stash_bytes(mgr, device) / (1 << 30))
 
 
 class SolveResult:

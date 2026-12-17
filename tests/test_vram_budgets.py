@@ -1,6 +1,5 @@
 import pytest  # ty: ignore[import-not-found]
 import torch  # ty: ignore[import-not-found]
-
 from mlx_gptq.calibrate import parse_vram_budgets, resolve_stash_device
 from mlx_gptq.capture import Stash
 from mlx_gptq.sequential import _solve_budget_gb
@@ -61,7 +60,8 @@ def test_solve_budget_reserves_resident_stashes():
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
 
     class DummyMgr:
-        stashes = {}
+        def __init__(self):
+            self.stashes = {}
 
     mgr = DummyMgr()
     stash = Stash("x", 4, device=device)
@@ -79,3 +79,20 @@ def test_solve_budget_reserves_resident_stashes():
     budget = _solve_budget_gb(4.0, mgr, device)
     assert pytest.approx(4.0 - expected_reserved / (1 << 30)) == budget
     assert budget >= 0.25
+
+
+def test_solve_budget_never_exceeds_declared():
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+
+    class DummyMgr:
+        def __init__(self):
+            self.stashes = {}
+
+    mgr = DummyMgr()
+    stash = Stash("x", 4, device=device)
+    stash.chunks.append(torch.zeros(1024, 4, dtype=torch.bfloat16, device=device))
+    mgr.stashes["x"] = stash
+    # Stash bytes exceed the declared budget: the result never exceeds it.
+    assert _solve_budget_gb(1e-6, mgr, device) == 1e-6
+    # Stash bytes push the remainder below the floor: clamped to 0.25 GB.
+    assert _solve_budget_gb(0.25, mgr, device) == 0.25
