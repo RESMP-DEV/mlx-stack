@@ -318,6 +318,23 @@ def _expert_chunk_size(C: int, R: int, vram_gb: float) -> int:
     return max(1, int(budget // per))
 
 
+def _resident_stash_bytes(mgr, device) -> int:
+    """Bytes of captured activation rows resident on `device`."""
+    dev = torch.device(device)
+    seen: set[int] = set()
+    total = 0
+    for stash in mgr.stashes.values():
+        if stash.device == dev and id(stash) not in seen:
+            seen.add(id(stash))
+            total += stash.nbytes()
+    return total
+
+
+def _solve_budget_gb(budget: float, mgr, device) -> float:
+    """Expert-solve budget after reserving stashes resident on `device`."""
+    return max(0.25, float(budget) - _resident_stash_bytes(mgr, device) / (1 << 30))
+
+
 class SolveResult:
     def __init__(self):
         self.tensors = {}  # artifact name -> (q, scales, biases) on CPU
@@ -614,7 +631,9 @@ class Pipeline:
                 budget = self.args.vram_gb
                 if isinstance(budget, dict):
                     budget = budget[str(device)]
-                chunk = _expert_chunk_size(C, R, budget)
+                # Leave room for activation stashes resident on this device
+                # when the stash shares a GPU with an expert-solve worker.
+                chunk = _expert_chunk_size(C, R, _solve_budget_gb(budget, mgr, device))
                 while True:
                     with span_lock:
                         if next_expert >= E:
