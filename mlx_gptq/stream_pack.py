@@ -156,8 +156,15 @@ class StreamingPacker:
         base = mlx_key[: -len(".weight")]
         if arr.ndim == 3 and ".switch_mlp." in mlx_key:
             experts = arr.shape[0]
+            # Stage A writes artifacts under the checkpoint prefix
+            # (language_model.model.layers), while the MLX module tree uses
+            # model.layers after sanitize_name. Map the lookup prefix so the
+            # per-expert GPTQ artifacts are found.
+            artifact_key = mlx_key.replace(
+                "model.layers", "language_model.model.layers", 1
+            )
             artifacts = [
-                mlx_key.replace(".switch_mlp.", f".experts.{expert}.")
+                artifact_key.replace(".switch_mlp.", f".experts.{expert}.")
                 for expert in range(experts)
             ]
             if all(self.reader.has(artifact) for artifact in artifacts):
@@ -263,8 +270,15 @@ class StreamingPacker:
             k = sanitize_name(hf_key, fold)
             if k is None:
                 continue
-            if k.endswith("mlp.experts.gate_up_proj"):
-                base = k[: -len("experts.gate_up_proj")]
+            if k.endswith(
+                ("mlp.experts.gate_up_proj", "mlp.experts.gate_up_proj.weight")
+            ):
+                suffix = (
+                    "experts.gate_up_proj.weight"
+                    if k.endswith(".weight")
+                    else "experts.gate_up_proj"
+                )
+                base = k[: -len(suffix)]
                 mid = arr.shape[-2] // 2
                 out.update(
                     self.emit(base + "switch_mlp.gate_proj.weight", arr[..., :mid, :])
@@ -273,8 +287,13 @@ class StreamingPacker:
                     self.emit(base + "switch_mlp.up_proj.weight", arr[..., mid:, :])
                 )
                 continue
-            if k.endswith("mlp.experts.down_proj"):
-                base = k[: -len("experts.down_proj")]
+            if k.endswith(("mlp.experts.down_proj", "mlp.experts.down_proj.weight")):
+                suffix = (
+                    "experts.down_proj.weight"
+                    if k.endswith(".weight")
+                    else "experts.down_proj"
+                )
+                base = k[: -len(suffix)]
                 out.update(self.emit(base + "switch_mlp.down_proj.weight", arr))
                 continue
             m = PER_EXPERT_RE.match(k)
